@@ -72,6 +72,7 @@ summary{cursor:pointer;font-weight:600}
       <div class="row"><input id="nk" type="number" inputmode="decimal" min="0" step="any" placeholder="kcal / 100 g" required><input id="np" type="number" inputmode="decimal" min="0" step="any" placeholder="protéines / 100 g" required></div>
       <button class="go" disabled>Enregistrer l'aliment</button>
     </form>
+    <ul id="mesaliments"></ul>
   </details>
 </section>
 <section class="moi">
@@ -107,6 +108,12 @@ function menu(){
   const s=$("choix"),v=s.value;s.replaceChildren(new Option("Choisir un aliment…",""));
   aliments().forEach(a=>s.add(new Option(a.nom,a.nom)));
   s.value=v;
+  const l=$("mesaliments");l.replaceChildren();
+  perso.forEach(a=>{
+    const x=document.createElement("button");x.type="button";x.textContent="✕";x.setAttribute("aria-label","Supprimer "+a.nom);
+    x.onclick=()=>essai(()=>sb.from("aliments").delete().eq("id",a.id));
+    l.append(ligne(a.nom,`${n(a.k)} kcal · ${n(a.p)} g prot. pour 100 g`,x));
+  });
 }
 function apercu(){
   const a=aliments().find(x=>x.nom===$("choix").value),g=+$("grammes").value;
@@ -155,7 +162,7 @@ async function charger(){
     ]);
     if(no!==demande)return;
     entrees=ok(e).map(x=>({id:x.id,date:x.jour,nom:x.nom,g:+x.g,k:+x.k,p:+x.p,t:Date.parse(x.cree)}));
-    perso=ok(a).map(x=>({nom:x.nom,k:+x.k,p:+x.p}));
+    perso=ok(a).map(x=>({id:x.id,nom:x.nom,k:+x.k,p:+x.p}));
     buts=ok(b)||{};
     document.querySelectorAll(".moi").forEach(x=>x.hidden=qui!==moi);
     menu();voirButs();rendu();apercu();
