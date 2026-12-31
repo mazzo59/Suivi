@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mon suivi kcal et protéines</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17201a;--mut:#5f6b62;--line:#dde3dd;--acc:#1f7a4d;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#101411;--card:#1a201c;--ink:#eef2ee;--mut:#9aa79d;--line:#2c352f;--acc:#5fce94;--on:#08160e}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:520px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif}
+section{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 10px}
+input,select,button{font:inherit;font-size:16px;border-radius:10px;border:1px solid var(--line);padding:11px;background:var(--card);color:var(--ink);min-width:0}
+input,select{width:100%;margin-bottom:8px}
+button{cursor:pointer}
+.go{width:100%;background:var(--acc);color:var(--on);border:0;font-weight:600}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.mut{color:var(--mut);font-size:14px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+li button{border:0;color:var(--mut)}
+.big{font-size:34px;font-weight:700}
+progress{width:100%;height:8px;accent-color:var(--acc)}
+summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<p id="etat" class="mut" role="status">Chargement…</p>
+<section id="entree" hidden>
+  <h2>Mon suivi</h2>
+  <form id="compte">
+    <input id="pseudo" placeholder="Pseudo (lettres et chiffres)" autocapitalize="none" autocomplete="username" pattern="[A-Za-z0-9_\-]{3,20}" required>
+    <input id="mdp" type="password" placeholder="Mot de passe (8 caractères minimum)" minlength="8" autocomplete="current-password" required>
+    <label class="mut"><input type="checkbox" id="accord" style="width:auto"> Pour créer un compte : j'accepte que l'administrateur voie tout ce que j'enregistre (aliments, quantités, objectifs).</label>
+    <div class="row"><button class="go" value="in">Se connecter</button><button value="up">Créer un compte</button></div>
+  </form>
+</section>
+<main id="appli" hidden>
+<section id="admin" hidden>
+  <h2>Administration</h2>
+  <select id="qui" aria-label="Journal affiché"></select>
+</section>
+<section>
+  <div class="row"><button id="prec" aria-label="Jour précédent">‹</button><input type="date" id="jour" aria-label="Jour"><button id="suiv" aria-label="Jour suivant">›</button></div>
+  <div class="row">
+    <div><div class="big" id="tk">0</div><div class="mut" id="lk">kcal</div><progress id="pk" value="0" max="1" hidden></progress></div>
+    <div><div class="big" id="tp">0</div><div class="mut" id="lp">g de protéines</div><progress id="pp" value="0" max="1" hidden></progress></div>
+  </div>
+</section>
+<section class="moi">
+  <h2>Ajouter un aliment</h2>
+  <form id="ajout">
+    <select id="choix" aria-label="Aliment"></select>
+    <input id="grammes" type="number" inputmode="decimal" min="1" step="any" placeholder="Quantité en grammes" required>
+    <p class="mut" id="apercu"></p>
+    <button class="go" disabled>Ajouter à ma journée</button>
+  </form>
+</section>
+<section>
+  <h2>Mangé ce jour-là</h2>
+  <ul id="liste"></ul>
+</section>
+<section class="moi">
+  <details>
+    <summary>Créer mon propre aliment</summary>
+    <form id="nouveau">
+      <p class="mut">Recopiez les valeurs pour 100 g indiquées sur l'emballage.</p>
+      <input id="nom" placeholder="Nom de l'aliment" maxlength="60" required>
+      <div class="row"><input id="nk" type="number" inputmode="decimal" min="0" step="any" placeholder="kcal / 100 g" required><input id="np" type="number" inputmode="decimal" min="0" step="any" placeholder="protéines / 100 g" required></div>
+      <button class="go" disabled>Enregistrer l'aliment</button>
+    </form>
+  </details>
+</section>
+<section class="moi">
+  <details>
+    <summary>Mes objectifs (facultatif)</summary>
+    <form id="obj">
+      <div class="row"><input id="ok" type="number" inputmode="numeric" min="0" placeholder="kcal par jour"><input id="op" type="number" inputmode="numeric" min="0" placeholder="g de protéines"></div>
+      <button class="go" disabled>Enregistrer</button>
+    </form>
+  </details>
+</section>
+<section>
+  <h2>Historique</h2>
+  <ul id="histo"></ul>
+</section>
+<p class="mut">Les valeurs des aliments proposés sont approximatives.</p>
+<div class="row"><button id="sortir">Se déconnecter</button><button id="effacer">Supprimer mon compte</button></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Les deux valeurs publiques de votre projet Supabase (jamais la clé secrète).
+const SUPABASE_URL="https://htfbfxdfaasbgsjjluzy.supabase.co";
+const SUPABASE_CLE="sb_publishable_IiR8XwKNCIwTLwVY4I_tfQ_dTZ-WMjA";
+const $=i=>document.getElementById(i);
+const BASE=[["Blanc de poulet cuit",150,30],["Steak haché 5 % cuit",155,26],["Saumon cuit",205,22],["Thon au naturel",110,25],["Œuf entier (1 œuf ≈ 55 g)",145,12.5],["Fromage blanc 0 %",48,8],["Skyr nature",60,10],["Yaourt nature",60,4],["Lait demi-écrémé",47,3.3],["Emmental",375,28],["Riz blanc cuit",130,2.7],["Pâtes cuites",150,5],["Pain (baguette)",280,9],["Flocons d'avoine",375,13],["Pomme de terre cuite",80,2],["Lentilles cuites",115,9],["Pois chiches cuits",150,8],["Banane",90,1.1],["Pomme",53,0.3],["Brocoli cuit",30,2.5],["Tomate",19,0.8],["Amandes",620,21],["Huile d'olive",900,0],["Beurre",745,0.7],["Chocolat noir",570,8]].map(a=>({nom:a[0],k:a[1],p:a[2]}));
+let entrees=[],perso=[],buts={},sb,moi,vu,demande=0;
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const fr=s=>new Date(s+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"numeric",month:"short"});
+const n=x=>Math.round(x).toLocaleString("fr-FR");
+let auj=iso(new Date());$("jour").value=auj;
+const aliments=()=>[...perso,...BASE];
+function menu(){
+  const s=$("choix"),v=s.value;s.replaceChildren(new Option("Choisir un aliment…",""));
+  aliments().forEach(a=>s.add(new Option(a.nom,a.nom)));
+  s.value=v;
+}
+function apercu(){
+  const a=aliments().find(x=>x.nom===$("choix").value),g=+$("grammes").value;
+  $("apercu").textContent=a&&g>0?`${n(a.k*g/100)} kcal · ${n(a.p*g/100)} g de protéines`:"";
+}
+function ligne(texte,detail,action){
+  const li=document.createElement("li"),d=document.createElement("div"),t=document.createElement("div"),m=document.createElement("div");
+  t.textContent=texte;m.textContent=detail;m.className="mut";d.append(t,m);li.append(d);
+  if(action)li.append(action);
+  return li;
+}
+function vide(ul,t){const li=document.createElement("li");li.textContent=t;li.className="mut";ul.append(li)}
+function rendu(){
+  const j=$("jour").value,du=entrees.filter(e=>e.date===j);
+  const k=du.reduce((s,e)=>s+e.k,0),p=du.reduce((s,e)=>s+e.p,0);
+  $("tk").textContent=n(k);$("tp").textContent=n(p);
+  [["k",k,"kcal"],["p",p,"g de protéines"]].forEach(([c,v,u])=>{
+    const b=buts[c];$("l"+c).textContent=b?`sur ${n(b)} ${u}`:u;
+    $("p"+c).hidden=!b;if(b){$("p"+c).max=b;$("p"+c).value=Math.min(v,b)}
+  });
+  const l=$("liste");l.replaceChildren();
+  du.sort((a,b)=>a.t-b.t).forEach(e=>{
+    const x=document.createElement("button");x.textContent="✕";x.setAttribute("aria-label","Supprimer "+e.nom);
+    x.onclick=()=>essai(()=>sb.from("entrees").delete().eq("id",e.id));
+    l.append(ligne(`${e.nom} · ${e.g} g`,`${n(e.k)} kcal · ${n(e.p)} g prot.`,vu===moi?x:null));
+  });
+  if(!du.length)vide(l,"Rien d'enregistré pour le moment.");
+  const tot={};entrees.forEach(e=>{const t=tot[e.date]||(tot[e.date]={k:0,p:0});t.k+=e.k;t.p+=e.p});
+  const h=$("histo");h.replaceChildren();
+  Object.keys(tot).sort().reverse().slice(0,14).forEach(d=>h.append(ligne(fr(d),`${n(tot[d].k)} kcal · ${n(tot[d].p)} g prot.`)));
+  if(!entrees.length)vide(h,"Vos journées apparaîtront ici.");
+}
+const dire=t=>$("etat").textContent=t;
+const ok=r=>{if(r.error)throw r.error;return r.data};
+async function essai(f){
+  try{ok(await f());dire("");await charger();return true}
+  catch(e){dire("L'opération a échoué. Vérifiez la connexion puis réessayez.");return false}
+}
+async function charger(){
+  const no=++demande,qui=vu;
+  try{
+    const [e,a,b]=await Promise.all([
+      sb.from("entrees").select("*").eq("user_id",qui).order("jour",{ascending:false}).order("cree",{ascending:false}).limit(1000),
+      sb.from("aliments").select("*").eq("user_id",moi),
+      sb.from("buts").select("*").eq("user_id",qui).maybeSingle()
+    ]);
+    if(no!==demande)return;
+    entrees=ok(e).map(x=>({id:x.id,date:x.jour,nom:x.nom,g:+x.g,k:+x.k,p:+x.p,t:Date.parse(x.cree)}));
+    perso=ok(a).map(x=>({nom:x.nom,k:+x.k,p:+x.p}));
+    buts=ok(b)||{};
+    document.querySelectorAll(".moi").forEach(x=>x.hidden=qui!==moi);
+    menu();voirButs();rendu();apercu();
+  }catch(err){if(no===demande){entrees=[];buts={};rendu();dire("Impossible de charger les données.")}}
+}
+function aller(n){const d=new Date($("jour").value+"T12:00");d.setDate(d.getDate()+n);$("jour").value=iso(d);rendu()}
+$("prec").onclick=()=>aller(-1);$("suiv").onclick=()=>aller(1);
+$("jour").onchange=()=>{if(!$("jour").value)$("jour").value=iso(new Date());rendu()};
+document.addEventListener("visibilitychange",()=>{const d=iso(new Date());if(!document.hidden&&d!==auj){if($("jour").value===auj)$("jour").value=d;auj=d;rendu()}});
+$("choix").onchange=$("grammes").oninput=apercu;
+$("ajout").onsubmit=async ev=>{
+  ev.preventDefault();
+  const a=aliments().find(x=>x.nom===$("choix").value),g=+$("grammes").value;
+  if(!a||!(g>0)){$("apercu").textContent="Choisissez un aliment et une quantité.";return}
+  const e={date:$("jour").value,nom:a.nom,g,k:a.k*g/100,p:a.p*g/100};
+  if(await essai(()=>sb.from("entrees").insert({jour:e.date,nom:e.nom,g:e.g,k:e.k,p:e.p}))){ev.target.reset();apercu()}
+};
+$("nouveau").onsubmit=async ev=>{
+  ev.preventDefault();
+  const a={nom:$("nom").value.trim(),k:+$("nk").value,p:+$("np").value};
+  if(!a.nom)return;
+  if(await essai(()=>sb.from("aliments").insert(a))){ev.target.reset();menu();$("choix").value=a.nom;ev.target.parentElement.open=false;apercu()}
+};
+$("obj").onsubmit=async ev=>{
+  ev.preventDefault();
+  const b={k:+$("ok").value||0,p:+$("op").value||0};
+  if(await essai(()=>sb.from("buts").upsert({user_id:moi,...b})))ev.target.parentElement.open=false;
+};
+function voirButs(){$("ok").value=buts.k||"";$("op").value=buts.p||""}
+async function ouvrir(session){
+  moi=vu=session?session.user.id:null;demande++;entrees=[];perso=[];buts={};
+  $("entree").hidden=!!moi;$("appli").hidden=!moi;$("admin").hidden=true;dire("");
+  if(!moi)return;
+  document.querySelectorAll(".go").forEach(x=>x.disabled=false);
+  const r=await sb.from("profils").select("id,pseudo,is_admin").order("pseudo");
+  if(r.error){dire("Impossible de charger les comptes.");return}
+  if(r.data.find(u=>u.id===moi)?.is_admin){
+    $("qui").replaceChildren(...r.data.map(u=>new Option(u.id===moi?"Mon journal":u.pseudo,u.id)));
+    $("qui").value=moi;$("admin").hidden=false;
+  }
+  await charger();
+}
+$("qui").onfocus=async()=>{
+  const r=await sb.from("profils").select("id,pseudo").order("pseudo");
+  if(r.data&&r.data.length!==$("qui").options.length){
+    $("qui").replaceChildren(...r.data.map(u=>new Option(u.id===moi?"Mon journal":u.pseudo,u.id)));$("qui").value=vu;
+  }
+};
+$("qui").onchange=()=>{vu=$("qui").value;entrees=[];buts={};rendu();charger()};
+$("compte").onsubmit=async ev=>{
+  ev.preventDefault();
+  const creer=ev.submitter?.value==="up";
+  if(creer&&!$("accord").checked){dire("Cochez la case d'accord pour créer un compte.");return}
+  // Aucun e-mail n'est envoyé : l'adresse sert seulement d'identifiant technique.
+  const email=$("pseudo").value.trim().toLowerCase()+"@"+new URL(SUPABASE_URL).hostname,password=$("mdp").value;
+  dire("Un instant…");
+  const r=creer?await sb.auth.signUp({email,password,options:{data:{consent:"oui"}}}):await sb.auth.signInWithPassword({email,password});
+  if(r.error){dire((creer?"Compte non créé. ":"Connexion impossible. ")+"Détail : "+r.error.message);return}
+  ev.target.reset();
+};
+$("sortir").onclick=()=>sb.auth.signOut();
+let arme=0;
+$("effacer").onclick=async()=>{
+  if(Date.now()-arme>5000){arme=Date.now();dire("Touchez encore une fois pour tout supprimer définitivement.");scrollTo(0,0);return}
+  const r=await sb.rpc("supprimer_mon_compte");
+  if(r.error){dire("Suppression impossible.");return}
+  await sb.auth.signOut({scope:"local"});dire("Compte supprimé.");
+};
+if(!window.supabase||SUPABASE_URL.startsWith("COLLER"))dire("Application pas encore configurée.");
+else{
+  sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_CLE);
+  let courant;
+  sb.auth.onAuthStateChange((ev,session)=>{
+    const id=session?.user.id||null;
+    if(id!==courant){courant=id;setTimeout(()=>ouvrir(session),0)}
+  });
+}
+</script>
+</body>
+</html>
